@@ -17,28 +17,28 @@ if __name__ == '__main__':
     pipes = [                
         [
             pipe_head,
-            miho_unduplex.miho_module(half=True, assign_jacobian=True),
+            miho_unduplex.miho_module(half=True, assign_jacobian=True, check_reflection=True),
             ncc.ncc_module(also_prev=True, use_covariance=True, covariance_gauss_mask=0.5, search_gauss_mask=0.5),           
             pipe_ransac
         ],         
 
         [
             pipe_head,
-            miho_duplex.miho_module(assign_jacobian=True),
+            miho_duplex.miho_module(assign_jacobian=True, check_reflection=True),
             ncc.ncc_module(also_prev=True, use_covariance=True, covariance_gauss_mask=0.5, search_gauss_mask=0.5),           
             pipe_ransac
         ],
 
         [
             pipe_head,
-            miho_unduplex.miho_module(half=True, assign_jacobian=True),
+            miho_unduplex.miho_module(half=True, assign_jacobian=True, check_reflection=True),
             ncc.ncc_module(also_prev=True, use_covariance=True, covariance_gauss_mask=0.5, search_gauss_mask=0.5, use_rgb=True),           
             pipe_ransac
         ],         
 
         [
             pipe_head,
-            miho_duplex.miho_module(assign_jacobian=True),
+            miho_duplex.miho_module(assign_jacobian=True, check_reflection=True),
             ncc.ncc_module(also_prev=True, use_covariance=True, covariance_gauss_mask=0.5, search_gauss_mask=0.5, use_rgb=True),           
             pipe_ransac
         ],
@@ -46,14 +46,14 @@ if __name__ == '__main__':
 
         [
             pipe_head,
-            miho_unduplex.miho_module(half=True, assign_jacobian=True),
+            miho_unduplex.miho_module(half=True, assign_jacobian=True, check_reflection=True),
             ncc.ncc_module(also_prev=True, use_covariance=True, covariance_gauss_mask=0.5, search_gauss_mask=0.5, ordstat=True),           
             pipe_ransac
         ],         
 
         [
             pipe_head,
-            miho_duplex.miho_module(assign_jacobian=True),
+            miho_duplex.miho_module(assign_jacobian=True, check_reflection=True),
             ncc.ncc_module(also_prev=True, use_covariance=True, covariance_gauss_mask=0.5, search_gauss_mask=0.5, ordstat=True),           
             pipe_ransac
         ],
@@ -61,28 +61,28 @@ if __name__ == '__main__':
 ###
         [
             pipe_head,
-            miho_unduplex.miho_module(half=True),
+            miho_unduplex.miho_module(half=True, check_reflection=True),
             ncc.ncc_module(also_prev=True, use_covariance=True, covariance_gauss_mask=0.5, search_gauss_mask=0.5),           
             pipe_ransac
         ],         
 
         [
             pipe_head,
-            miho_duplex.miho_module(),
+            miho_duplex.miho_module(check_reflection=True),
             ncc.ncc_module(also_prev=True, use_covariance=True, covariance_gauss_mask=0.5, search_gauss_mask=0.5),           
             pipe_ransac
         ],
 
         [
             pipe_head,
-            miho_unduplex.miho_module(half=True),
+            miho_unduplex.miho_module(half=True, check_reflection=True),
             ncc.ncc_module(also_prev=True, use_covariance=True, covariance_gauss_mask=0.5, search_gauss_mask=0.5, use_rgb=True),           
             pipe_ransac
         ],         
 
         [
             pipe_head,
-            miho_duplex.miho_module(),
+            miho_duplex.miho_module(check_reflection=True),
             ncc.ncc_module(also_prev=True, use_covariance=True, covariance_gauss_mask=0.5, search_gauss_mask=0.5, use_rgb=True),           
             pipe_ransac
         ],
@@ -90,22 +90,22 @@ if __name__ == '__main__':
 
         [
             pipe_head,
-            miho_unduplex.miho_module(half=True),
+            miho_unduplex.miho_module(half=True, check_reflection=True),
             ncc.ncc_module(also_prev=True, use_covariance=True, covariance_gauss_mask=0.5, search_gauss_mask=0.5, ordstat=True),           
             pipe_ransac
         ],         
 
         [
             pipe_head,
-            miho_duplex.miho_module(),
+            miho_duplex.miho_module(check_reflection=True),
             ncc.ncc_module(also_prev=True, use_covariance=True, covariance_gauss_mask=0.5, search_gauss_mask=0.5, ordstat=True),           
             pipe_ransac
         ],
     ]
 
     pipe_heads = [
-        pipe_base.keynetaffnethardnet_module(num_features=8000, upright=True, th=0.99),
-        pipe_base.sift_hardnet_module(num_features=8000, upright=True, th=0.99, affine=False),     
+#       pipe_base.keynetaffnethardnet_module(num_features=8000, upright=True, th=0.99),
+#       pipe_base.sift_hardnet_module(num_features=8000, upright=True, th=0.99, affine=False),     
         pipe_base.lightglue_module(num_features=8000, upright=True, what='superpoint'),
         pipe_base.loftr_module(num_features=8000, upright=True),        
         ]

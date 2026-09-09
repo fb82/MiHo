@@ -7,8 +7,8 @@ import scipy.io as sio
 import src.base_modules_dev as base_mod
 
 
-device = torch.device('cuda' if torch.cuda.is_available() else 'cpu')
-# device = 'cpu'
+# device = torch.device('cuda' if torch.cuda.is_available() else 'cpu')
+device = 'cpu'
 
 if __name__ == '__main__':
     # demo code
@@ -25,10 +25,10 @@ if __name__ == '__main__':
     else:
         from src import miho_other_dev as miho
       
-    # img1 = '../bench_data/non_planar/cart0.png'
-    # img2 = '../bench_data/non_planar/cart1.png'
-    img1 = 'data/demo/im1.png'
-    img2 = 'data/demo/im2_rot.png'
+    img1 = '../bench_data/non_planar_dataset_and_gt/data/non_planar/bf0.png'
+    img2 = '../bench_data/non_planar_dataset_and_gt/data/non_planar/bf1.png'
+    # img1 = 'data/demo/im1.png'
+    # img2 = 'data/demo/im2.png'
     if load_matches: match_file = 'data/demo/matches_rot.mat'
     # or
     # img2 = 'data/demo/im2.png'
@@ -48,7 +48,7 @@ if __name__ == '__main__':
     im1 = Image.open(img1)
     im2 = Image.open(img2)
 
-    pipe = base_mod.sift_hardnet_module(upright=False)
+    pipe = base_mod.sift_hardnet_blob_dtm_module(upright=True)
 
     res = pipe.run(im1=img1, im2=img2)
     # pt1 = res['pt1'].to(torch.float)

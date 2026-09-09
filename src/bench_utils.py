@@ -20,7 +20,8 @@ import src.plot.viz2d as viz
 import src.plot.utils as viz_utils
 
 
-device = torch.device('cuda' if torch.cuda.is_available() else 'cpu')
+# device = torch.device('cuda' if torch.cuda.is_available() else 'cpu')
+device = 'cpu'
 pipe_color = ['red', 'blue', 'lime', 'fuchsia', 'yellow']
 
 

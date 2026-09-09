@@ -23,12 +23,12 @@ import cv2
 import poselib
 from lightglue import LightGlue as lg_lightglue, SuperPoint as lg_superpoint, DISK as lg_disk, SIFT as lg_sift, ALIKED as lg_aliked, DoGHardNet as lg_doghardnet
 from lightglue.utils import load_image as lg_load_image, rbd as lg_rbd
-from .ncc import refinement_laf
+from .ncc_dev import refinement_laf
 
 from .lightglue_keypt2subpx import LightGlue as llg_lightglue, SuperPoint as llg_superpoint
 
-device = torch.device('cuda' if torch.cuda.is_available() else 'cpu')
-
+# device = torch.device('cuda' if torch.cuda.is_available() else 'cpu')
+device = 'cpu'
 
 # from kornia moons
 def laf_from_opencv_kpts(kpts, mrSize=6.0, device=torch.device('cpu')):
@@ -271,6 +271,117 @@ class poselib_module:
         return {'pt1': pt1, 'pt2': pt2, 'Hs': Hs, 'F': F, 'mask': mask}
 
 
+class sift_blob_dtm_module:
+    def __init__(self, **args):
+        self.upright = False
+        self.th = 0.99
+        self.num_features = 8000
+        self.rootsift = True
+        self.use_blob_matching = True
+        self.blob_args = {'pf': -10,  # f = 10 with union
+                          'pn': 5,    # f' = 5
+                          'ps': 16,   # to = 10
+                          'use_stats': True,
+                          'out_idx': 10,
+                          'distance': 'L2',
+                          'ss': 1024, # split size
+                          'same_order': True,    
+                          'device': device, # preferred to avoid OOM
+                          'm': None, # matrix distance instead of desc1, desc2
+                          }
+
+        self.use_dtm = True
+        self.dtm_only_spatial = False        
+        self.dtm_args ={ 'st': [1., 0.],
+                        'prepare_data': dtm.prepare_data_shaped,
+                        'full_dtm': True,
+                        }
+
+        for k, v in args.items():
+           setattr(self, k, v)
+
+        with torch.inference_mode():
+            self.detector = cv2.SIFT_create(self.num_features, contrastThreshold=-10000, edgeThreshold=10000)
+
+
+    def get_id(self):
+        use_dtm = '' if not self.use_dtm else 'dtm_'
+        use_blob = '' if not self.use_blob_matching else 'blob_matching_'
+        return ('sift_upright_' + str(self.upright) + '_rootsift_' + str(self.rootsift) + use_blob + use_dtm + '_th_' + str(self.th) + '_nfeat_' + str(self.num_features)).lower()
+
+
+    def run(self, **args):
+
+        im1 = cv2.imread(args['im1'], cv2.IMREAD_GRAYSCALE)
+        kps1 = self.detector.detect(im1, None)
+
+        if self.upright:
+            idx = np.unique(np.asarray([[k.pt[0], k.pt[1]] for k in kps1]), axis=0, return_index=True)[1]
+            kps1 = [kps1[ii] for ii in idx]
+            for ii in range(len(kps1)):
+                kps1[ii].angle = 0
+        kps1, descs1 = self.detector.compute(im1, kps1)
+
+        if self.rootsift:
+            descs1 /= descs1.sum(axis=1, keepdims=True) + 1e-8
+            descs1 = np.sqrt(descs1)
+
+        im2 = cv2.imread(args['im2'], cv2.IMREAD_GRAYSCALE)
+        kps2 = self.detector.detect(im2, None)
+
+        if self.upright:
+            idx = np.unique(np.asarray([[k.pt[0], k.pt[1]] for k in kps2]), axis=0, return_index=True)[1]
+            kps2 = [kps2[ii] for ii in idx]
+            for ii in range(len(kps2)):
+                kps2[ii].angle = 0
+        kps2, descs2 = self.detector.compute(im2, kps2)
+
+        if self.rootsift:
+            descs2 /= descs2.sum(axis=1, keepdims=True) + 1e-8
+            descs2 = np.sqrt(descs2)
+
+        pt1 = None
+        pt2 = None
+        kps1 = laf_from_opencv_kpts(kps1, device=device)
+        kps2 = laf_from_opencv_kpts(kps2, device=device)
+        
+        kp1 = kps1[:, :, :, 2].to(torch.float).squeeze(0)
+        kp2 = kps2[:, :, :, 2].to(torch.float).squeeze(0)
+        
+        if self.use_blob_matching:
+            m_idx, m_val = dtm.blob_matching(kp1, kp2, torch.from_numpy(descs1).cuda(), torch.from_numpy(descs2).cuda(), **self.blob_args)
+            m_idx = m_idx.to(device)
+            m_val = m_val.to(device)
+        else:
+            with torch.inference_mode():
+                m_val, m_idx = K.feature.match_smnn(torch.from_numpy(descs1).cuda(), torch.from_numpy(descs2).cuda(), self.th)
+                m_val = m_val.squeeze().to(device)
+                m_idx = m_idx.squeeze().to(device)
+
+        if self.use_dtm:
+            m_mask = torch.ones(m_val.shape[0], device=device, dtype=torch.bool)
+            match_data = {
+                'img': (args['im1'], args['im2']),
+                'kp': [kp1,  kp2],
+                'm_idx': m_idx,
+                'm_val': m_val,
+                'm_mask': m_mask,
+            }
+        
+            if self.dtm_only_spatial: match_data['m_val'][:] = 1.0
+        
+            dtm_mask = dtm.dtm(match_data, show_in_progress=False, **self.dtm_args) <= 0
+            m_idx = m_idx[dtm_mask]
+            m_val = m_val[dtm_mask]
+                
+        kps1 = kps1.squeeze().detach()[m_idx[:, 0]].to(device)
+        kps2 = kps2.squeeze().detach()[m_idx[:, 1]].to(device)
+
+        pt1, pt2, Hs_laf = refinement_laf(None, None, data1=kps1, data2=kps2, img_patches=False)
+
+        return {'pt1': pt1, 'pt2': pt2, 'kp1': kps1, 'kp2': kps2, 'Hs': Hs_laf, 'val': m_val}
+
+
 class sift_module:
     def __init__(self, **args):
         self.upright = False
@@ -321,6 +432,8 @@ class sift_module:
 
         with torch.inference_mode():
             val, idxs = K.feature.match_smnn(torch.from_numpy(descs1).cuda(), torch.from_numpy(descs2).cuda(), self.th)
+            val = val.squeeze().to(device)
+            idxs = idxs.squeeze().to(device)            
 
         pt1 = None
         pt2 = None
@@ -1448,7 +1561,13 @@ class sift_hz_plus_sgloh_blob_dtm_module:
 
 
     def get_id(self):
-        return ('sift_hz_plus_sgloh_blob_dtm_' + '_scale_hz_' + str(self.hz_scale_laf) + '_scale_sift_' + str(self.sift_scale_laf)).lower()
+        name = ''
+        if 'DoG' in self.detectors:
+            name = name + 'sift_'
+
+        if 'Hz+' in self.detectors:
+            name = name + 'hz_plus_'
+        return (name + 'sgloh_blob_dtm_' + '_scale_hz_' + str(self.hz_scale_laf) + '_scale_sift_' + str(self.sift_scale_laf)).lower()
 
 
     def run(self, **args):                
@@ -1602,3 +1721,134 @@ class sift_hz_plus_sgloh_blob_dtm_module:
         pt1, pt2, Hs_laf = refinement_laf(None, None, data1=kps1, data2=kps2, img_patches=False)
 
         return {'pt1': pt1, 'pt2': pt2, 'kp1': kps1, 'kp2': kps2, 'Hs': Hs_laf, 'val': val}
+
+
+class sift_hardnet_blob_dtm_module:
+    def __init__(self, **args):
+        self.upright = False
+        self.affine = False
+        self.th = 0.99
+        self.num_features = 8000
+        self.scale_laf = 1.0
+        
+        self.use_blob_matching = True
+        self.blob_args = {'pf': -10,  # f = 10 with union
+                          'pn': 5,    # f' = 5
+                          'ps': 16,   # to = 10
+                          'use_stats': True,
+                          'out_idx': 10,
+                          'distance': 'L2',
+                          'ss': 1024, # split size
+                          'same_order': True,    
+                          'device': device, # preferred to avoid OOM
+                          'm': None, # matrix distance instead of desc1, desc2
+                          }
+
+        self.use_dtm = True
+        self.dtm_only_spatial = False        
+        self.dtm_args ={ 'st': [1., 0.],
+                        'prepare_data': dtm.prepare_data_shaped,
+                        'full_dtm': True,
+                        }
+
+        for k, v in args.items():
+           setattr(self, k, v)
+
+        with torch.inference_mode():
+            self.detector = cv2.SIFT_create(self.num_features, contrastThreshold=-10000, edgeThreshold=10000)
+
+            desc = K.feature.HardNet(pretrained=True).to(device)
+            self.desc = K.feature.LAFDescriptor(patch_descriptor_module=desc)
+
+            if not self.upright:
+                self.ori_module = K.feature.LAFOrienter(angle_detector=K.feature.OriNet(pretrained=True).to(device))
+            else:
+                self.ori_module = K.feature.PassLAF()
+
+            if self.affine:
+                self.aff_module =  K.feature.LAFAffNetShapeEstimator(pretrained=True).to(device)
+            else:
+                self.aff_module = K.feature.PassLAF()
+                
+    def get_id(self):
+        use_dtm = '' if not self.use_dtm else 'dtm_'
+        use_blob = '' if not self.use_blob_matching else 'blob_matching_'
+        return ('sift_hardnet_upright_' + str(self.upright) + use_blob + use_dtm + '_th_' + str(self.th) + '_nfeat_' + str(self.num_features)).lower()
+
+
+    def run(self, **args):
+
+        im1 = cv2.imread(args['im1'], cv2.IMREAD_GRAYSCALE)
+        kps1 = self.detector.detect(im1, None)
+
+        idx = np.unique(np.asarray([[k.pt[0], k.pt[1]] for k in kps1]), axis=0, return_index=True)[1]
+        kps1 = [kps1[ii] for ii in idx]
+        for ii in range(len(kps1)):
+            kps1[ii].angle = 0
+                
+        with torch.inference_mode():
+            im1 = K.io.load_image(args['im1'], K.io.ImageLoadType.GRAY32, device=device).unsqueeze(0)
+                   
+            kp1 = laf_from_opencv_kpts(kps1, device=device)
+            kp1 = KF.scale_laf(kp1, self.scale_laf)            
+            laf1 = self.aff_module(kp1, im1)
+            kps1 = self.ori_module(laf1, im1)
+    
+            descs1 = self.desc(im1, kps1).squeeze(0)
+
+        im2 = cv2.imread(args['im2'], cv2.IMREAD_GRAYSCALE)
+        kps2 = self.detector.detect(im2, None)
+
+        idx = np.unique(np.asarray([[k.pt[0], k.pt[1]] for k in kps2]), axis=0, return_index=True)[1]
+        kps2 = [kps2[ii] for ii in idx]
+        for ii in range(len(kps2)):
+            kps2[ii].angle = 0
+                
+        with torch.inference_mode():
+            im2 = K.io.load_image(args['im2'], K.io.ImageLoadType.GRAY32, device=device).unsqueeze(0)
+                   
+            kp2 = laf_from_opencv_kpts(kps2, device=device)
+            kp2 = KF.scale_laf(kp2, self.scale_laf)            
+            laf2 = self.aff_module(kp2, im2)
+            kps2 = self.ori_module(laf2, im2)
+    
+            descs2 = self.desc(im2, kps2).squeeze(0)
+
+        pt1 = None
+        pt2 = None
+        
+        kp1_ = kp1[:, :, :, 2].to(torch.float).squeeze(0)
+        kp2_ = kp2[:, :, :, 2].to(torch.float).squeeze(0)
+        
+        if self.use_blob_matching:
+            m_idx, m_val = dtm.blob_matching(kp1_, kp2_, descs1, descs2, **self.blob_args)
+            m_idx = m_idx.to(device)
+            m_val = m_val.to(device)
+        else:
+            with torch.inference_mode():
+                m_val, m_idx = K.feature.match_smnn(descs1, descs2, self.th)
+                m_val = m_val.squeeze().to(device)
+                m_idx = m_idx.squeeze().to(device)
+
+        if self.use_dtm:
+            m_mask = torch.ones(m_val.shape[0], device=device, dtype=torch.bool)
+            match_data = {
+                'img': (args['im1'], args['im2']),
+                'kp': [kp1_,  kp2_],
+                'm_idx': m_idx,
+                'm_val': m_val,
+                'm_mask': m_mask,
+            }
+        
+            if self.dtm_only_spatial: match_data['m_val'][:] = 1.0
+        
+            dtm_mask = dtm.dtm(match_data, show_in_progress=False, **self.dtm_args) <= 0
+            m_idx = m_idx[dtm_mask]
+            m_val = m_val[dtm_mask]
+                
+        kps1 = kps1.squeeze().detach()[m_idx[:, 0]].to(device)
+        kps2 = kps2.squeeze().detach()[m_idx[:, 1]].to(device)
+
+        pt1, pt2, Hs_laf = refinement_laf(None, None, data1=kps1, data2=kps2, img_patches=False)
+
+        return {'pt1': pt1, 'pt2': pt2, 'kp1': kps1, 'kp2': kps2, 'Hs': Hs_laf, 'val': m_val}
