@@ -55,8 +55,12 @@ def get_inverse(pt1, pt2, Hs):
     pt1_ = pt1_[:, :2] / pt1_[:, 2].unsqueeze(-1)
     pt2_ = Hs2.bmm(torch.hstack((pt2, torch.ones((pt2.size()[0], 1), device=device))).unsqueeze(-1)).squeeze(-1)
     pt2_ = pt2_[:, :2] / pt2_[:, 2].unsqueeze(-1)
-    
-    Hi = torch.linalg.inv(Hs.reshape(l*2, 3, 3)).reshape(l, 2, 3, 3)    
+
+
+    try:    
+        Hi = torch.linalg.inv(Hs.reshape(l*2, 3, 3)).reshape(l, 2, 3, 3)    
+    except:
+        Hi = torch.linalg.pinv(Hs.reshape(l*2, 3, 3)).reshape(l, 2, 3, 3)            
     Hi1, Hi2 = Hi.split(1, dim=1)
     Hi1 = Hi1.squeeze(1)
     Hi2 = Hi2.squeeze(1)

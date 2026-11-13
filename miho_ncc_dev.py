@@ -25,10 +25,10 @@ if __name__ == '__main__':
     else:
         from src import miho_other_dev as miho
       
-    img1 = '../bench_data/non_planar_dataset_and_gt/data/non_planar/bf0.png'
-    img2 = '../bench_data/non_planar_dataset_and_gt/data/non_planar/bf1.png'
-    # img1 = 'data/demo/im1.png'
-    # img2 = 'data/demo/im2.png'
+    # img1 = '../bench_data/non_planar_dataset_and_gt/data/non_planar/p0.jpg'
+    # img2 = '../bench_data/non_planar_dataset_and_gt/data/non_planar/p1.jpg'
+    img1 = 'data/demo/im1.png'
+    img2 = 'data/demo/im2.png'
     if load_matches: match_file = 'data/demo/matches_rot.mat'
     # or
     # img2 = 'data/demo/im2.png'
@@ -48,14 +48,13 @@ if __name__ == '__main__':
     im1 = Image.open(img1)
     im2 = Image.open(img2)
 
-    pipe = base_mod.sift_hardnet_blob_dtm_module(upright=True)
+    pipe = base_mod.sift_blob_dtm_module(upright=True, use_dtm=True)
 
     res = pipe.run(im1=img1, im2=img2)
     # pt1 = res['pt1'].to(torch.float)
     # pt2 = res['pt2'].to(torch.float)
     kps1 = res['kp1']
     kps2 = res['kp2']
-
 
     mihoo = miho.miho()
 
@@ -132,10 +131,10 @@ if __name__ == '__main__':
     #         pt1__p, pt2__p, Hs_ncc_p, val_p, T_p = ncc.refinement_norm_corr_alternate(mihoo.im1, mihoo.im2, pt1, pt2, Hs_laf, w=w, ref_image=['both'], angle=angle, scale=scale, subpix=True, img_patches=True, im1_disp=mihoo.img1, im2_disp=mihoo.img2, use_covariance=ncc_mask, search_gauss_mask=0.5, use_rgb=False)
     #     else:
     #     # LAF -> MiHo -> NCC | NCC+  
-    #         if miho_duplex:
-    pt1_, pt2_, Hs_miho, inliers = ncc.refinement_miho(mihoo.im1, mihoo.im2, pt1, pt2, mihoo, Hs_laf, remove_bad=remove_bad, w=w, img_patches=True, im1_disp=mihoo.img1, im2_disp=mihoo.img2) 
-    #         else:
-    #             pt1_, pt2_, Hs_miho, inliers = ncc.refinement_miho_other(mihoo.im1, mihoo.im2, pt1, pt2, mihoo, Hs_laf, remove_bad=remove_bad, w=w, patch_ref='right', img_patches=True, im1_disp=mihoo.img1, im2_disp=mihoo.img2, half=miho_vsac) 
+    if miho_duplex:
+        pt1_, pt2_, Hs_miho, inliers = ncc.refinement_miho(mihoo.im1, mihoo.im2, pt1, pt2, mihoo, Hs_laf, remove_bad=remove_bad, w=w, img_patches=True, im1_disp=mihoo.img1, im2_disp=mihoo.img2) 
+    else:
+        pt1_, pt2_, Hs_miho, inliers = ncc.refinement_miho_other(mihoo.im1, mihoo.im2, pt1, pt2, mihoo, Hs_laf, remove_bad=remove_bad, w=w, patch_ref='right', img_patches=True, im1_disp=mihoo.img1, im2_disp=mihoo.img2, half=miho_vsac) 
     pt1__p, pt2__p, Hs_ncc_p, val_p, T_p = ncc.refinement_norm_corr_alternate(mihoo.im1, mihoo.im2, pt1_, pt2_, Hs_miho, w=w, ref_image=['both'], angle=angle, scale=scale, subpix=True, img_patches=True, im1_disp=mihoo.img1, im2_disp=mihoo.img2, use_covariance=ncc_mask, search_gauss_mask=0.5, use_rgb=False, sharp=True, ordstat=True)   
     
     # end = time.time()

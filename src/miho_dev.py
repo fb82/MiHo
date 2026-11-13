@@ -1712,6 +1712,11 @@ class miho_module:
         for k, v in args.items():
            setattr(self, k, v)
 
+        if hasattr(self, 'rot_check'):
+            params = self.miho.get_current()
+            params['get_avg_hom']['rot_check'] = self.rot_check
+            self.miho.update_params(params)        
+
         if hasattr(self, 'max_iter'):
             params = self.miho.get_current()
             params['get_avg_hom']['ransac_middle_args']['max_iter'] = self.max_iter
@@ -1743,6 +1748,10 @@ class miho_module:
             
         if hasattr(self, 'check_reflection'):        
             aux = aux + '_check_reflection_' + str(self.check_reflection)
+
+        if hasattr(self, 'rot_check'):        
+            aux = aux + '_rot_check_' + str(self.rot_check)
+
 
         if hasattr(self, 'assign_new'):
             if self.assign_new:
